@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dartmouth Simulator</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- Start / customize screen -->
+  <div id="start" class="panel-screen">
+    <div class="start-card">
+      <h1>Dartmouth Simulator</h1>
+      <p class="tag">Walk the Green, find Baker Tower, challenge people to Pong.</p>
+      <label class="field">Name
+        <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="off" />
+      </label>
+      <div class="field">Shirt <div class="swatches" id="shirt-swatches"></div></div>
+      <div class="field">Skin <div class="swatches" id="skin-swatches"></div></div>
+      <div class="field">Hair <div class="swatches" id="hair-swatches"></div></div>
+      <button id="play-btn" class="primary" disabled>Loading Hanover…</button>
+      <p class="fine">Not affiliated with Dartmouth College. Map data © OpenStreetMap contributors.</p>
+    </div>
+  </div>
+
+  <!-- In-game HUD -->
+  <div id="hud" hidden>
+    <div id="location"></div>
+    <div id="status"><span class="dot"></span><span class="status-text">Connecting…</span></div>
+    <div id="labels"></div>
+    <div id="prompt" hidden></div>
+    <div id="toasts"></div>
+    <div id="chat">
+      <div id="chat-log"></div>
+      <input id="chat-input" maxlength="140" placeholder="Say something… (Enter to send, Esc to cancel)" hidden autocomplete="off" />
+    </div>
+    <canvas id="minimap" width="200" height="200"></canvas>
+    <div id="help-hint">H · help</div>
+    <div id="players" hidden></div>
+    <div id="help" hidden>
+      <h3>Controls</h3>
+      <ul>
+        <li><b>Click</b> the world to look around with the mouse (Esc frees the cursor)</li>
+        <li><b>WASD / arrows</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>Scroll</b> zoom</li>
+        <li><b>F</b> challenge a nearby player to Pong</li>
+        <li><b>P</b> practice Pong against the CPU</li>
+        <li><b>M</b> map (click a spot to fast-travel) · <b>Tab</b> who's online</li>
+        <li><b>Enter</b> chat</li>
+      </ul>
+    </div>
+    <div id="bigmap" hidden>
+      <canvas></canvas>
+      <div class="bigmap-hint">Click to fast-travel · M or Esc to close</div>
+    </div>
+  </div>
+
+  <!-- Pong overlay -->
+  <div id="pong" hidden>
+    <div class="pong-box">
+      <div class="pong-head"><span class="pong-title"></span><button class="pong-quit">Leave match</button></div>
+      <canvas></canvas>
+      <div class="pong-result" hidden>
+        <div class="pong-result-text"></div>
+        <button class="pong-back primary">Back to campus</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
