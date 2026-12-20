@@ -1,5 +1,6 @@
 // Builds the 3D world from public/map.json and exposes collision / lookup helpers.
 import * as THREE from 'three';
+import { BuildingBuilder } from './buildings.js';
 import { Grid, bbox, signedArea, pointInPoly, closestOnPoly, closestOnSeg, centroid, rng, hashStr } from './geo.js';
 
 const AREA_COLORS = {
@@ -7,60 +8,6 @@ const AREA_COLORS = {
 };
 const ROAD_COLORS = { service: '#686d73', road: '#50555b', path: '#cdc6b5' };
 const GROUND_COLOR = '#9db487';
-
-// Buildings that are white / cream in real life.
-const WHITE = new Set([
-  'Dartmouth Hall', 'Wentworth Hall', 'Thornton Hall', 'The Church of Christ at Dartmouth College', 'Webster Cottage',
-  'Shattuck Observatory', 'President\'s House', 'Saint Thomas Episcopal Church', 'Hanover Town Hall',
-  'Dartmouth Outing Club House', 'Blunt Alumni Center', 'Sherman House', 'Choate House', 'Edgerton House',
-]);
-const MODERN = new Set([
-  'Class of 1978 Life Sciences Center', 'Kemeny Hall', 'Haldeman Center', 'Black Family Visual Arts Center', 'Berry Library',
-  'Fairchild Physical Sciences Center', 'Moore Psychology Building', 'Burke Laboratory', 'MacLean Engineering Sciences Center',
-  'Achtmeyer Hall', 'Raether Hall', 'Hopkins Center for the Arts', 'Thompson Arena', 'Leverone Field House', 'Berry Sports Center',
-  'Hanover Public Parking Garage', 'Alexis Boss Tennis Center', 'Sudikoff Hall', 'Class of 1953 Commons',
-]);
-const STONE = new Set(['Rollins Chapel', 'Wilson Hall', 'Rauner Hall']);
-const BRICKS = ['#9a4b3b', '#8c4436', '#a3553f', '#94503f', '#7f3f33'];
-const HOUSES = ['#ece8de', '#e3dccb', '#d9d2bf', '#c8cfd4', '#e8e0c4', '#b7c1c6', '#d4c3a6'];
-const MODERN_COLORS = ['#b9bcbf', '#a8adb1', '#c9c4ba'];
-
-function buildingColor(b, i) {
-  const r = rng(hashStr(b.n || '') + i)();
-  if (b.n && WHITE.has(b.n)) return ['#f1eee6', '#4b5158'];
-  if (b.n && MODERN.has(b.n)) return [MODERN_COLORS[Math.floor(r * MODERN_COLORS.length)], '#5d6268'];
-  if (b.n && STONE.has(b.n)) return ['#8d7a64', '#4b4f55'];
-  const house = !b.n || b.k === 'house' || b.k === 'detached' || b.k === 'residential';
-  if (house && (!b.n || b.h < 10)) return [HOUSES[Math.floor(r * HOUSES.length)], '#565b62'];
-  if (b.k === 'garage' || b.k === 'shed' || b.k === 'service') return ['#9ea3a6', '#55595e'];
-  return [BRICKS[Math.floor(r * BRICKS.length)], '#474c53'];
-}
-
-function windowTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, 128, 128);
-  // Window with a light frame and a darker pane (v is flipped in canvas space).
-  g.fillStyle = '#f4f4f4';
-  g.fillRect(34, 22, 60, 74);
-  g.fillStyle = '#34414d';
-  g.fillRect(40, 28, 48, 62);
-  g.fillStyle = '#4c6072';
-  g.fillRect(40, 28, 48, 24);
-  g.fillStyle = '#f4f4f4';
-  g.fillRect(62, 28, 4, 62);
-  g.fillRect(40, 56, 48, 4);
-  // sill
-  g.fillStyle = '#dcdcdc';
-  g.fillRect(30, 96, 68, 6);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
 
 // ---------- flat polygon geometry (areas) ----------
 // Adds a ground triangle, ordered so it faces the sky.
@@ -122,49 +69,6 @@ function meshFromBuf(buf, material) {
   return new THREE.Mesh(g, material);
 }
 const newBuf = (uv) => ({ pos: [], nrm: [], col: [], idx: [], ...(uv ? { uv: [] } : {}) });
-
-// ---------- buildings ----------
-function addBuilding(walls, roofs, b, wallColor, roofColor) {
-  const wc = new THREE.Color(wallColor), rc = new THREE.Color(roofColor);
-  const h = b.h;
-  const rings = [b.pts, ...(b.holes || [])];
-  for (let ri = 0; ri < rings.length; ri++) {
-    const ring = rings[ri];
-    // Outer ring CCW (area > 0), holes CW, so (dz, -dx) always points out of the solid.
-    const area = signedArea(ring);
-    const r = (ri === 0) === (area > 0) ? ring : ring.slice().reverse();
-    let u = 0;
-    for (let i = 0; i < r.length; i++) {
-      const [ax, az] = r[i], [bx, bz] = r[(i + 1) % r.length];
-      const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
-      if (len < 0.05) continue;
-      const nx = dz / len, nz = -dx / len;
-      const base = walls.pos.length / 3;
-      const u0 = u / 3.6, u1 = (u + len) / 3.6, v1 = h / 3.5;
-      walls.pos.push(ax, 0, az, ax, h, az, bx, 0, bz, bx, h, bz);
-      for (let k = 0; k < 4; k++) { walls.nrm.push(nx, 0, nz); walls.col.push(wc.r, wc.g, wc.b); }
-      walls.uv.push(u0, 0, u0, v1, u1, 0, u1, v1);
-      walls.idx.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
-      u += len;
-    }
-  }
-  // Flat roof.
-  const contour = b.pts.map((p) => new THREE.Vector2(p[0], p[1]));
-  const holes = (b.holes || []).map((hh) => hh.map((p) => new THREE.Vector2(p[0], p[1])));
-  let tris;
-  try { tris = THREE.ShapeUtils.triangulateShape(contour, holes); } catch { return; }
-  const all = contour.concat(...holes);
-  const base = roofs.pos.length / 3;
-  for (const v of all) { roofs.pos.push(v.x, h, v.y); roofs.nrm.push(0, 1, 0); roofs.col.push(rc.r, rc.g, rc.b); }
-  for (const t of tris) {
-    const [a, bb, c] = t;
-    const A = all[a], B = all[bb], C = all[c];
-    const cross = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
-    // Positive cross in (x,z) faces down; flip so the roof faces the sky.
-    if (cross > 0) roofs.idx.push(base + a, base + c, base + bb);
-    else roofs.idx.push(base + a, base + bb, base + c);
-  }
-}
 
 // Baker Library's bell tower: the campus landmark you can see from everywhere.
 function bakerTower(x, z, baseY) {
@@ -317,19 +221,17 @@ export class World {
   }
 
   _buildBuildings() {
-    const walls = newBuf(true), roofs = newBuf();
+    const builder = new BuildingBuilder(this);
     let baker = null;
     this.map.buildings.forEach((b, i) => {
-      const [wc, rc] = buildingColor(b, i);
-      addBuilding(walls, roofs, b, wc, rc);
+      builder.add(b, i); // also sets b.h to the styled eave height
       this._addSolid(b);
       if (b.n === 'Baker Library') baker = b;
     });
-    const wallMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: windowTexture() });
-    const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    for (const m of [meshFromBuf(walls, wallMat), meshFromBuf(roofs, roofMat)]) {
-      m.castShadow = true; m.receiveShadow = true; this.group.add(m);
-    }
+    this.group.add(builder.build());
+    // Keep label heights in sync with styled buildings.
+    const byName = new Map(this.map.buildings.filter((b) => b.n).map((b) => [b.n, b]));
+    for (const p of this.map.places) if (byName.has(p.n)) p.h = byName.get(p.n).h + 3;
     if (baker) {
       const [x, z] = centroid(baker.pts);
       this.group.add(bakerTower(x, z, baker.h));
